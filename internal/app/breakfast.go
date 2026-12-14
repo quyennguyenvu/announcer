@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -25,7 +26,7 @@ func RunAnnounceBreakfast(cfg *config.BreakfastConfig) {
 	today := now.Format("02/01/2006")
 
 	// Fetch the CSV data
-	resp, err := http.Get(cfg.BreakfastLink + "/export?format=csv")
+	resp, err := http.Get(sheetCSVURL(cfg.BreakfastLink))
 	if err != nil {
 		logger.Error("Error fetching CSV data: %v", err)
 		return
@@ -135,6 +136,27 @@ func RunAnnounceBreakfast(cfg *config.BreakfastConfig) {
 			logger.Error("Error marking blessing as sent: %v", err)
 		}
 	}
+}
+
+var (
+	sheetBaseRe = regexp.MustCompile(`^[^?#]*/spreadsheets/d/[^/?#]+`)
+	sheetGidRe  = regexp.MustCompile(`[?&#]gid=(\d+)`)
+)
+
+// sheetCSVURL turns a Google Sheets link into its CSV export URL. A gid in the
+// link picks that tab; without one Google exports the first tab.
+func sheetCSVURL(link string) string {
+	base := sheetBaseRe.FindString(link)
+	if base == "" {
+		base = link
+	}
+
+	csvURL := base + "/export?format=csv"
+	if m := sheetGidRe.FindStringSubmatch(link); m != nil {
+		csvURL += "&gid=" + m[1]
+	}
+
+	return csvURL
 }
 
 func getNotFoundMessage(cfg *config.BreakfastConfig) string {
